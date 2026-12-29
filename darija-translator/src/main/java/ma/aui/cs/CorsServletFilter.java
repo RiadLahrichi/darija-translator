@@ -20,7 +20,7 @@ public class CorsServletFilter implements Filter {
         response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
-        // If it's a preflight OPTIONS request, stop here — don't pass it to JAX-RS
+        // If it's a preflight OPTIONS request, stop here and do not pass it to JAX-RS
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             response.setStatus(200);
             return;

@@ -1,81 +1,105 @@
 # Darija Translator
 
-A REST API that translates English into Moroccan Darija using GPT-4o-mini. I built this for a distributed systems course — the actual goal was to practice multi-client architecture, the translation part was just a good excuse.
+A Jakarta EE REST API that translates English into Moroccan Darija (Arabic script) using OpenAI's `gpt-4o-mini` model, paired with multiple clients hitting the same endpoint.
 
-The backend is Jakarta EE (JAX-RS) deployed on WildFly. Five different clients all hit the same endpoint: a Chrome extension with a side panel, a React Native app, a PHP web UI, a Python script, and cURL.
+The backend runs on WildFly 39 and serves a single `POST /darija-translator/api/translate` endpoint. Five clients use it: a Chrome side-panel extension, a React Native app, a PHP web page, a Python CLI script, and cURL.
 
 ![Chrome extension side panel](darija.png)
----
 
 ## How it works
 
-Every request goes through two layers before hitting the translation logic:
+Each request passes through two filters before reaching `TranslateResource`:
 
-1. A servlet filter (`@WebFilter`) adds CORS headers and kills OPTIONS preflights early — this has to happen at the servlet layer, before JAX-RS, otherwise browser preflight requests never complete
-2. A JAX-RS `ContainerRequestFilter` checks for a valid Bearer token — no token, no translation
+1. `CorsServletFilter` (`@WebFilter("/*")`) adds CORS headers and responds `200` to `OPTIONS` preflight requests at the servlet layer, before JAX-RS runs.
+2. `AuthFilter` (`ContainerRequestFilter`) validates the `Authorization: Bearer <API_TOKEN>` header and returns `401` if the token is missing or invalid.
 
-After that, `TranslateResource` takes the text, builds a prompt, calls the OpenAI API using Java's built-in `HttpClient`, parses the response with Jakarta JSON-P, and returns the Darija translation.
+After authentication, `TranslateResource` checks the request body and `OPENAI_API_KEY`, calls the OpenAI Chat Completions API (`gpt-4o-mini`) with Java's `HttpClient`, parses the response with Jakarta JSON-P, and returns `{"translation": "..."}`.
 
----
+## Architecture
+
+![Deployment architecture](deploymentDiagram.png)
+
+Requests from all clients go to WildFly over HTTP (`POST /darija-translator/api/translate`) with a JSON body and Bearer token. Inside the WAR, requests flow through `CorsServletFilter`, `AuthFilter`, and `TranslateResource`, which forwards the prompt to OpenAI over HTTPS.
 
 ## Stack
 
-Backend is Java 17 + Jakarta REST on WildFly 39, built with Maven. LLM is GPT-4o-mini. Clients are Chrome (Manifest V3), React Native, Python, and PHP.
+- **Backend:** Java 17, Jakarta EE (JAX-RS, JSON-P, Servlet API), Maven, WildFly 39
+- **Model:** OpenAI `gpt-4o-mini`
+- **Clients:** Chrome Extension (Manifest V3), React Native (Expo), Python (`requests`), PHP, cURL
 
----
+## Running locally
 
-## Running it locally
+### Prerequisites
 
-You need Java 17, Maven, and WildFly 39.
+- Java 17
+- Maven
+- WildFly 39
+- An OpenAI API key
+
+### 1. Start the backend
+
+Set `OPENAI_API_KEY` and choose an `API_TOKEN` in the same shell where you launch WildFly:
 
 ```bash
-export OPENAI_API_KEY=your-key
-export API_TOKEN=your-token
+export OPENAI_API_KEY="your-openai-api-key"
+export API_TOKEN="your-shared-api-token"
 
 cd darija-translator
 mvn clean package
-cp target/darija-translator.war $WILDFLY_HOME/standalone/deployments/
-$WILDFLY_HOME/bin/standalone.sh
+cp target/darija-translator.war "$WILDFLY_HOME/standalone/deployments/"
+"$WILDFLY_HOME/bin/standalone.sh"
 ```
 
-Test it:
+### 2. Test with cURL
 
 ```bash
 curl -X POST http://localhost:8080/darija-translator/api/translate \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer your-token" \
+  -H "Authorization: Bearer your-shared-api-token" \
   -d '{"text": "How are you?"}'
 ```
 
-Returns `{"translation":"كيداير؟"}` if everything is running.
+Expected response:
 
-For the Chrome extension: go to `chrome://extensions/`, enable developer mode, load unpacked, point it at the `darija-chrome-extension/` folder. Then highlight any text on a page, right-click, and hit "Translate to Darija".
-
-Python client: `pip install requests` then run `python python-client/translator_client.py`.
-
-PHP client: `cd php-client && php -S localhost:8000`.
-
----
-
-## Structure
-
-```
-darija-translator/src/main/java/ma/aui/cs/
-├── RestApplication.java      # sets /api as the base path
-├── TranslateResource.java    # POST /api/translate
-├── AuthFilter.java           # bearer token check
-└── CorsServletFilter.java    # cors + preflight handling
-
-darija-chrome-extension/      # manifest v3 side panel + context menu
-react-native-app/
-python-client/
-php-client/
+```json
+{"translation":"كيداير؟"}
 ```
 
----
+### 3. Run the clients
 
+All clients send `Authorization: Bearer <API_TOKEN>` using the same `API_TOKEN` configured on WildFly.
 
+- **Chrome Extension (`darija-chrome-extension/`):** Open `chrome://extensions/`, turn on Developer mode, click **Load unpacked**, and select `darija-chrome-extension/`. Open the side panel, enter your `API_TOKEN` once (saved locally in Chrome storage), then type text directly or highlight text on any page and right-click -> **Translate to Darija**.
+- **Python CLI (`python-client/`):**
+  ```bash
+  pip install requests
+  export API_TOKEN="your-shared-api-token"
+  python python-client/translator_client.py
+  ```
+- **PHP Web UI (`php-client/`):**
+  ```bash
+  export API_TOKEN="your-shared-api-token"
+  cd php-client
+  php -S localhost:8000
+  ```
+  Open `http://localhost:8000` in your browser.
+- **React Native (`react-native-app/app.js`):** Drop `app.js` into an Expo / React Native project and set `EXPO_PUBLIC_API_TOKEN` (and `EXPO_PUBLIC_API_URL` if testing on a physical device instead of an Android emulator, which uses `10.0.2.2`).
 
----
+## Project structure
 
-Built for CSC3374 — Advanced Distributed Programming Paradigms, Al Akhawayn University in Ifrane.
+```text
+darija-translator/
+├── pom.xml
+└── src/main/java/ma/aui/cs/
+    ├── RestApplication.java      # Registers /api base path
+    ├── TranslateResource.java    # POST /api/translate endpoint
+    ├── AuthFilter.java           # Bearer token authentication
+    └── CorsServletFilter.java    # CORS headers and OPTIONS preflight handling
+
+darija-chrome-extension/          # Manifest V3 side panel + context menu
+react-native-app/                 # React Native client screen (app.js)
+python-client/                    # Interactive Python CLI client
+php-client/                       # Single-file PHP web client
+```
+
+Built for CSC3374 (Advanced Distributed Programming Paradigms) at Al Akhawayn University in Ifrane.

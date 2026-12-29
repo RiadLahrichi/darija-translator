@@ -1,3 +1,10 @@
-.idea/ 
-*.class 
-target/ 
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+*.class
+*.war
+target/
+__pycache__/
+node_modules/

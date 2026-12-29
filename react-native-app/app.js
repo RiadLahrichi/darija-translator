@@ -10,11 +10,14 @@ import {
   StatusBar,
 } from 'react-native';
 
-// Change this to your computer's local IP (not localhost) for mobile testing
-// Find it with: ipconfig (Windows) or ifconfig (Mac/Linux)
-const API_URL = 'http://10.0.2.2:8080/darija-translator/api/translate';
-// 10.0.2.2 is Android emulator's alias for host machine's localhost
-// For physical device, use your actual IP e.g. http://192.168.1.100:8080/...
+// Configure EXPO_PUBLIC_API_URL and EXPO_PUBLIC_API_TOKEN in your local environment,
+// or update the fallback values below for local testing.
+// 10.0.2.2 is the Android emulator alias for your host machine's localhost.
+// For a physical device, use your computer's local IP (e.g. http://192.168.1.100:8080/...).
+const API_URL =
+  process.env.EXPO_PUBLIC_API_URL ||
+  'http://10.0.2.2:8080/darija-translator/api/translate';
+const API_TOKEN = process.env.EXPO_PUBLIC_API_TOKEN || 'YOUR_API_TOKEN';
 
 export default function App() {
   const [text, setText] = useState('');
@@ -25,6 +28,11 @@ export default function App() {
   const translate = async () => {
     if (!text.trim()) return;
 
+    if (!API_TOKEN || API_TOKEN === 'YOUR_API_TOKEN') {
+      setError('Set EXPO_PUBLIC_API_TOKEN or replace YOUR_API_TOKEN in app.js.');
+      return;
+    }
+
     setLoading(true);
     setError('');
     setTranslation('');
@@ -32,16 +40,19 @@ export default function App() {
     try {
       const response = await fetch(API_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${API_TOKEN}`,
+        },
         body: JSON.stringify({ text: text }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (data.translation) {
+      if (response.ok && data.translation) {
         setTranslation(data.translation);
       } else {
-        setError(data.error || 'Translation failed');
+        setError(data.error || `Server returned ${response.status}`);
       }
     } catch (err) {
       setError('Could not connect to API. Make sure WildFly is running.');

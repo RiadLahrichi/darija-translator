@@ -6,7 +6,8 @@
   "permissions": [
     "contextMenus",
     "sidePanel",
-    "activeTab"
+    "activeTab",
+    "storage"
   ],
   "background": {
     "service_worker": "background.js"

@@ -4,38 +4,49 @@
  * Calls the Jakarta REST API to translate text to Moroccan Darija.
  */
 
-$API_URL = "http://localhost:8080/darija-translator/api/translate";
+$API_URL = getenv("API_URL") ?: "http://localhost:8080/darija-translator/api/translate";
+$API_TOKEN = getenv("API_TOKEN");
 
 // Handle form submission
 $translation = "";
 $error = "";
 $inputText = "";
 
-if ($_SERVER["REQUEST_METHOD"] === "POST" && !empty($_POST["text"])) {
-    $inputText = $_POST["text"];
+if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["text"])) {
+    $inputText = trim($_POST["text"]);
 
-    $data = json_encode(["text" => $inputText]);
-
-    $options = [
-        "http" => [
-            "method"  => "POST",
-            "header"  => "Content-Type: application/json\r\n",
-            "content" => $data,
-            "timeout" => 30
-        ]
-    ];
-
-    $context = stream_context_create($options);
-    $response = @file_get_contents($API_URL, false, $context);
-
-    if ($response === false) {
-        $error = "Could not connect to the translation API. Make sure WildFly is running.";
+    if ($inputText === "") {
+        $error = "Please enter some text to translate.";
+    } elseif ($API_TOKEN === false || trim($API_TOKEN) === "") {
+        $error = "API_TOKEN environment variable is not set.";
     } else {
-        $result = json_decode($response, true);
-        if (isset($result["translation"])) {
-            $translation = $result["translation"];
+        $data = json_encode(["text" => $inputText]);
+
+        $options = [
+            "http" => [
+                "method"        => "POST",
+                "header"        => "Content-Type: application/json\r\n" .
+                                   "Authorization: Bearer " . trim($API_TOKEN) . "\r\n",
+                "content"       => $data,
+                "timeout"       => 30,
+                "ignore_errors" => true
+            ]
+        ];
+
+        $context = stream_context_create($options);
+        $response = @file_get_contents($API_URL, false, $context);
+
+        if ($response === false) {
+            $error = "Could not connect to the translation API. Make sure WildFly is running.";
         } else {
-            $error = $result["error"] ?? "Unknown error";
+            $result = json_decode($response, true);
+            if (is_array($result) && isset($result["translation"])) {
+                $translation = $result["translation"];
+            } elseif (is_array($result) && isset($result["error"])) {
+                $error = $result["error"];
+            } else {
+                $error = "Unexpected response from the translation API.";
+            }
         }
     }
 }
@@ -121,7 +132,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && !empty($_POST["text"])) {
 <body>
     <div class="container">
         <h1>🇲🇦 Darija Translator</h1>
-        <p class="subtitle">PHP Client — Powered by Jakarta REST + OpenAI</p>
+        <p class="subtitle">PHP Client - Powered by Jakarta REST + OpenAI</p>
 
         <form method="POST">
             <textarea name="text" placeholder="Enter English text..."><?= htmlspecialchars($inputText) ?></textarea>

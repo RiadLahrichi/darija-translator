@@ -2,6 +2,7 @@ package ma.aui.cs;
 
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 
@@ -19,6 +20,7 @@ public class AuthFilter implements ContainerRequestFilter {
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             ctx.abortWith(Response.status(Response.Status.UNAUTHORIZED)
+                    .type(MediaType.APPLICATION_JSON)
                     .entity("{\"error\":\"Missing or invalid Authorization header\"}")
                     .build());
             return;
@@ -26,8 +28,9 @@ public class AuthFilter implements ContainerRequestFilter {
 
         String token = authHeader.substring("Bearer ".length()).trim();
 
-        if (VALID_TOKEN == null || !VALID_TOKEN.equals(token)) {
+        if (VALID_TOKEN == null || VALID_TOKEN.isBlank() || !VALID_TOKEN.equals(token)) {
             ctx.abortWith(Response.status(Response.Status.UNAUTHORIZED)
+                    .type(MediaType.APPLICATION_JSON)
                     .entity("{\"error\":\"Invalid token\"}")
                     .build());
         }
